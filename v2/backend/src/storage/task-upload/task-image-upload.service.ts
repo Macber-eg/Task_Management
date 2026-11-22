@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { createId } from "@paralleldrive/cuid2";
 import { DataSource, type EntityManager } from "typeorm";
 import { HTTPException } from "../../common/errors/http-exception";
 import { insertReturning } from "../../database/dml";
@@ -10,6 +11,7 @@ import {
   type UploadSurface,
 } from "../object-store/object-keys";
 import { ObjectStore } from "../object-store/object-store";
+import { taskObjectHeaders } from "../object-store/task-object-headers";
 import { putUpload } from "../upload/put-upload";
 import type { ValidatedUpload } from "../upload/validate-upload";
 
@@ -50,22 +52,32 @@ export class TaskImageUploadService {
     const [scope] = await findTaskScope(this.dataSource.manager, taskId);
     if (!scope) throw new HTTPException(404, { message: "Task not found" });
 
+    const assetId = createId();
     const key = buildStorageObjectKey({
       ...scope,
       taskId,
       surface,
       filename: upload.filename,
+      assetId,
     });
 
     return this.lock.withUploadedObject(
       key,
-      () => putUpload(this.store, this.logger, key, upload),
+      () =>
+        putUpload(
+          this.store,
+          this.logger,
+          key,
+          upload,
+          taskObjectHeaders(upload.filename, upload.contentType),
+        ),
       async (manager) => {
         // The task may have moved while the bytes were sent; the asset
         // follows its current project, the key stays the issued one.
         const [current] = await findTaskScope(manager, taskId, "FOR KEY SHARE OF t");
         if (!current) throw new HTTPException(404, { message: "Task not found" });
         const asset = await insertReturning(manager, AssetEntity, {
+          id: assetId,
           workspaceId: current.workspaceId,
           projectId: current.projectId,
           taskId,

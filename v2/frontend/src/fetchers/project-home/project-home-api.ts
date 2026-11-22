@@ -35,6 +35,8 @@ export type ProjectAssetRow = {
   kind: string;
   taskId: string | null;
   createdAt: string;
+  /** Public URL of the file; null for files stored before uploads were public. */
+  url: string | null;
 };
 
 export async function fetchProjectBookmarks(projectId: string) {

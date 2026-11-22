@@ -536,7 +536,7 @@ export default function ProjectOverviewPage({
                   <span className="truncate">{asset.filename}</span>
                   <a
                     className="shrink-0 text-xs text-primary hover:underline"
-                    href={getApiUrl(`asset/${asset.id}`)}
+                    href={asset.url ?? getApiUrl(`asset/${asset.id}`)}
                     target="_blank"
                     rel="noreferrer"
                   >

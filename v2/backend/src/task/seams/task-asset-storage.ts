@@ -1,6 +1,8 @@
 export type TaskAssetCopy = {
   sourceKey: string;
   destination: {
+    /** The copy's asset row id; its key ends with it. */
+    assetId: string;
     workspaceId: string;
     projectId: string;
     taskId: string;
@@ -17,6 +19,9 @@ export type TaskAssetCopy = {
 export abstract class TaskAssetStorage {
   /** Copies a stored object for a duplicated task; returns the new key. */
   abstract copyTaskAssetObject(copy: TaskAssetCopy): Promise<string>;
+
+  /** The URL a description links a stored object by. */
+  abstract publicObjectUrl(objectKey: string): string;
 
   abstract deleteObject(objectKey: string): Promise<void>;
 

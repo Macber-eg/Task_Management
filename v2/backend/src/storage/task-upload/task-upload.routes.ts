@@ -17,7 +17,7 @@ export const createTaskImageUploadRoute = createRoute({
   tags: ["Tasks"],
   summary: "Upload task image",
   description:
-    "Upload an image or attachment used in a task description or comment, as multipart/form-data. Stores it as a private asset and returns the URL to reference it by.",
+    "Upload an image or attachment used in a task description or comment, as multipart/form-data. Returns the stored object's public URL to reference it by; anyone with that URL can open the file.",
   request: {
     params: z.object({ id: z.string() }),
     body: {
@@ -26,7 +26,10 @@ export const createTaskImageUploadRoute = createRoute({
     },
   },
   responses: {
-    200: jsonResponse("The stored asset", taskImageAssetSchema),
+    200: jsonResponse(
+      "The stored asset and its public URL",
+      taskImageAssetSchema,
+    ),
     400: errorResponse(
       "Missing file, empty file or content type, invalid surface, or image content that does not match its type",
     ),
@@ -49,7 +52,7 @@ export const stageTaskAssetUploadRoute = createRoute({
   tags: ["Tasks"],
   summary: "Stage a task attachment",
   description:
-    "Upload an attachment before submitting a task, as multipart/form-data. Staged assets are private to the uploader and expire after 24 hours.",
+    "Upload an attachment before submitting a task, as multipart/form-data. Returns the stored object's public URL; anyone with that URL can open the file. Only the uploader can attach a staged asset to a task, and unclaimed ones expire after 24 hours.",
   request: {
     params: z.object({ projectId: z.string() }),
     body: {
@@ -58,7 +61,10 @@ export const stageTaskAssetUploadRoute = createRoute({
     },
   },
   responses: {
-    200: jsonResponse("Staged attachment", taskImageAssetSchema),
+    200: jsonResponse(
+      "The staged attachment and its public URL",
+      taskImageAssetSchema,
+    ),
     400: errorResponse("Invalid upload"),
     403: errorResponse("Missing task:create permission"),
     404: errorResponse("Project not found"),

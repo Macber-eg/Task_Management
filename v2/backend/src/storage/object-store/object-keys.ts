@@ -52,28 +52,24 @@ export function buildObjectKeyPrefix(scope: TaskObjectScope) {
   ].join("/");
 }
 
-/** A new key for a task asset, without the `S3_KEY_PREFIX`. */
-export function buildObjectKey(scope: TaskObjectScope & { filename: string }) {
-  const extension = getFileExtension(scope.filename);
-  const objectKeyPrefix = buildObjectKeyPrefix(scope);
-  const timestamp = Date.now();
-  const randomId = createId();
+type TaskObjectFile = TaskObjectScope & { filename: string; assetId: string };
 
+/**
+ * A new key for a task asset, without the `S3_KEY_PREFIX`. The file name
+ * ends with the asset row's id, so its public URL names the asset it shows
+ * (see `extractAssetIds`).
+ */
+export function buildObjectKey(scope: TaskObjectFile) {
+  const extension = getFileExtension(scope.filename);
   const baseName = sanitizePathSegment(
     scope.filename.replace(/\.[^/.]+$/, "") || "image",
   ).slice(0, 64);
 
-  const fileName = extension
-    ? `${baseName}-${timestamp}-${randomId}.${extension}`
-    : `${baseName}-${timestamp}-${randomId}`;
-
-  return `${objectKeyPrefix}/${fileName}`;
+  return `${buildObjectKeyPrefix(scope)}/${baseName}-${Date.now()}-${scope.assetId}.${extension}`;
 }
 
 /** A new key for a task asset, `S3_KEY_PREFIX` applied. */
-export function buildStorageObjectKey(
-  scope: TaskObjectScope & { filename: string },
-) {
+export function buildStorageObjectKey(scope: TaskObjectFile) {
   return applyKeyPrefix(storageKeyPrefix(), buildObjectKey(scope));
 }
 
@@ -95,4 +91,17 @@ export function buildProjectBackgroundObjectKey(scope: ProjectObjectScope) {
     rawKey: `${buildProjectBackgroundObjectKeyPrefix(scope)}/background-${version}`,
     version,
   };
+}
+
+const TASK_OBJECT_NAME = /-\d+-([a-z0-9]+)(?:\.[a-z0-9_-]+)?$/i;
+
+/**
+ * The asset id a task object key or URL path ends with (see
+ * `buildObjectKey`), or null when it has another shape. Keys issued before
+ * they carried the id have a random id in that place, so callers compare
+ * the result with asset ids rather than trust it.
+ */
+export function assetIdOfObjectPath(path: string): string | null {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return TASK_OBJECT_NAME.exec(name)?.[1] ?? null;
 }

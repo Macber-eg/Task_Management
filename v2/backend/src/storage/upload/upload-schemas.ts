@@ -41,7 +41,8 @@ export const taskImageAssetSchema = z
   .object({
     id: z.string(),
     url: z.string().openapi({
-      description: "Where the stored image can be read back from.",
+      description:
+        "The object's public URL in the bucket, under S3_PUBLIC_BASE_URL when set. Anyone with it can read the file.",
     }),
   })
   .openapi("TaskImageAsset");

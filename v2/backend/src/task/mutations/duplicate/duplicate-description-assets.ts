@@ -38,8 +38,9 @@ export async function discardCopiedObjects(
 }
 
 /**
- * Assets are addressed by `/api/asset/<id>` inside the description, so the
- * copy needs its own asset rows and stored objects. Sharing the source rows
+ * Descriptions link assets by their public object URL (or, when saved
+ * earlier, by `/api/asset/<id>`), so the copy needs its own asset rows and
+ * stored objects, and its description links to those. Sharing the source rows
  * is not an option: `asset.objectKey` is unique and deleting the source task
  * cascades to them.
  */
@@ -78,6 +79,7 @@ export async function duplicateDescriptionAssets(
       const objectKey = await storage.copyTaskAssetObject({
         sourceKey: asset.objectKey,
         destination: {
+          assetId: duplicatedAssetId,
           workspaceId,
           projectId: sourceTask.projectId,
           taskId: duplicatedTaskId,
@@ -101,10 +103,15 @@ export async function duplicateDescriptionAssets(
         createdBy: asset.createdBy,
       });
 
-      duplicatedDescription = duplicatedDescription.replaceAll(
-        `/api/asset/${asset.id}`,
-        `/api/asset/${duplicatedAssetId}`,
-      );
+      duplicatedDescription = duplicatedDescription
+        .replaceAll(
+          storage.publicObjectUrl(asset.objectKey),
+          storage.publicObjectUrl(objectKey),
+        )
+        .replaceAll(
+          `/api/asset/${asset.id}`,
+          `/api/asset/${duplicatedAssetId}`,
+        );
     }
   } catch (error) {
     await discardCopiedObjects(

@@ -11,6 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { Injectable } from "@nestjs/common";
 import {
+  type ObjectHeaders,
   type ObjectMetadata,
   ObjectStore,
   type StoredObject,
@@ -45,6 +46,14 @@ function toReadable(body: unknown): Readable {
   throw new Error("Storage object body is not a stream.");
 }
 
+function s3Headers(headers: ObjectHeaders) {
+  return {
+    ContentType: headers.contentType,
+    ContentDisposition: headers.contentDisposition,
+    CacheControl: headers.cacheControl,
+  };
+}
+
 /** S3 (or an S3-compatible service) configured from the `S3_*` variables. */
 @Injectable()
 export class S3ObjectStore extends ObjectStore {
@@ -54,15 +63,15 @@ export class S3ObjectStore extends ObjectStore {
     readStorageConfig();
   }
 
-  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+  async put(key: string, body: Buffer, headers: ObjectHeaders): Promise<void> {
     const { client, config } = this.connect();
     await client.send(
       new PutObjectCommand({
         Bucket: config.bucket,
         Key: key,
         Body: body,
-        ContentType: contentType,
         ContentLength: body.length,
+        ...s3Headers(headers),
       }),
     );
   }
@@ -106,7 +115,11 @@ export class S3ObjectStore extends ObjectStore {
     );
   }
 
-  async copy(sourceKey: string, destinationKey: string): Promise<void> {
+  async copy(
+    sourceKey: string,
+    destinationKey: string,
+    headers?: ObjectHeaders,
+  ): Promise<void> {
     const { client, config } = this.connect();
     await client.send(
       new CopyObjectCommand({
@@ -115,6 +128,10 @@ export class S3ObjectStore extends ObjectStore {
           .map(encodeURIComponent)
           .join("/"),
         Key: destinationKey,
+        ...(headers && {
+          MetadataDirective: "REPLACE" as const,
+          ...s3Headers(headers),
+        }),
       }),
     );
   }

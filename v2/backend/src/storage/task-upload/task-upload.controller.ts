@@ -1,12 +1,11 @@
-import { Body, Controller, Req, UploadedFile } from "@nestjs/common";
-import type { Request } from "express";
+import { Body, Controller, UploadedFile } from "@nestjs/common";
 import { Access } from "../../access/access-rule";
 import { requireWorkspacePermission } from "../../access/require-workspace-permission";
 import { workspaceAccess } from "../../access/workspace-access";
 import { UserId } from "../../auth/current-user.decorator";
 import { validationError } from "../../common/errors/validation-error";
 import { ApiRoute, Input, type RouteInput } from "../../common/openapi";
-import { apiBaseUrl } from "../upload/api-base-url";
+import { publicObjectUrl } from "../object-store/public-object-url";
 import { DraftUploadService } from "./draft-upload.service";
 import { MultipartFileUpload } from "../upload/multipart-file-upload.decorator";
 import { TaskImageUploadService } from "./task-image-upload.service";
@@ -38,7 +37,6 @@ export class TaskUploadController {
     @UploadedFile() file: ReceivedFile | undefined,
     @Body() fields: unknown,
     @UserId() userId: string,
-    @Req() request: Request,
   ) {
     const parsed = taskImageUploadFields.safeParse(fields ?? {});
     if (!parsed.success) throw validationError(parsed.error.issues, "form");
@@ -49,7 +47,7 @@ export class TaskUploadController {
       parsed.data.surface,
       upload,
     );
-    return { id: asset.id, url: `${apiBaseUrl(request)}/asset/${asset.id}` };
+    return { id: asset.id, url: publicObjectUrl(asset.objectKey) };
   }
 
   @ApiRoute(stageTaskAssetUploadRoute)
@@ -63,10 +61,9 @@ export class TaskUploadController {
     @Input() input: RouteInput<typeof stageTaskAssetUploadRoute>,
     @UploadedFile() file: ReceivedFile | undefined,
     @UserId() userId: string,
-    @Req() request: Request,
   ) {
     const upload = await validateTaskUpload(file);
     const asset = await this.drafts.stage(input.param.projectId, userId, upload);
-    return { id: asset.id, url: `${apiBaseUrl(request)}/asset/${asset.id}` };
+    return { id: asset.id, url: publicObjectUrl(asset.objectKey) };
   }
 }

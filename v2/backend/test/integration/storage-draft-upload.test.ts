@@ -13,6 +13,10 @@ import { ObjectStore } from "../../src/storage/object-store/object-store";
 import { addWorkspaceRole } from "../support/fixtures/add-workspace-role";
 import { createProjectFixture } from "../support/fixtures/create-project-fixture";
 import { createWorkspaceMember } from "../support/fixtures/create-workspace-member";
+import {
+  PUBLIC_OBJECT_BASE,
+  stubStorageEnv,
+} from "../support/fixtures/storage-env";
 import { PNG_BYTES, postForm, uploadForm } from "../support/fixtures/storage-files";
 import { InMemoryObjectStore } from "../support/in-memory-object-store";
 import { readErrorBody } from "../support/read-error-body";
@@ -39,7 +43,7 @@ describe("API integration: staged task attachments", () => {
   beforeEach(async () => {
     await resetTestDatabase(app.dataSource);
     store.reset();
-    vi.stubEnv("S3_KEY_PREFIX", "");
+    stubStorageEnv();
     vi.stubEnv("KANEO_API_URL", "http://kaneo.test:1337");
   });
 
@@ -58,7 +62,7 @@ describe("API integration: staged task attachments", () => {
     );
   }
 
-  it("stores a private draft attachment without creating a task", async () => {
+  it("stores a draft attachment at its public URL without creating a task", async () => {
     const { user, workspace } = await createWorkspaceMember(app.db);
     const { project } = await createProjectFixture(app.db, {
       workspaceId: workspace.id,
@@ -69,7 +73,6 @@ describe("API integration: staged task attachments", () => {
 
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { id: string; url: string };
-    expect(payload.url).toBe(`http://kaneo.test:1337/api/asset/${payload.id}`);
     const asset = await app.db.findOneByOrFail(AssetEntity, { id: payload.id });
     expect(asset).toMatchObject({
       workspaceId: workspace.id,
@@ -84,10 +87,15 @@ describe("API integration: staged task attachments", () => {
     });
     expect(asset.objectKey).toMatch(
       new RegExp(
-        `^workspace/${workspace.id}/project/${project.id}/task/draft-${user.id}/descriptions/image-`,
+        `^workspace/${workspace.id}/project/${project.id}/task/draft-${user.id}/descriptions/image-\\d+-${payload.id}\\.png$`,
       ),
     );
-    expect(store.objects.has(asset.objectKey)).toBe(true);
+    expect(payload.url).toBe(`${PUBLIC_OBJECT_BASE}/${asset.objectKey}`);
+    expect(store.objects.get(asset.objectKey)).toMatchObject({
+      contentType: "image/png",
+      contentDisposition: `inline; filename="image.png"; filename*=UTF-8''image.png`,
+      cacheControl: "public, max-age=31536000, immutable",
+    });
     expect(await app.db.query("SELECT 1 FROM task")).toEqual([]);
 
     const download = await app.request(`/api/asset/${payload.id}`);
@@ -136,6 +144,42 @@ describe("API integration: staged task attachments", () => {
 
     expect(response.status).toBe(415);
     expect(store.objects.size).toBe(0);
+  });
+
+  it("claims a draft its public URL links to when the task is created", async () => {
+    const { user, workspace } = await createWorkspaceMember(app.db);
+    const { project } = await createProjectFixture(app.db, {
+      workspaceId: workspace.id,
+    });
+    app.auth.signIn(user);
+    const linked = (await (await stage(project.id)).json()) as {
+      id: string;
+      url: string;
+    };
+    const unlinked = (await (await stage(project.id)).json()) as { id: string };
+    const description = `<p>Spec</p><img src="${linked.url}" alt="spec">`;
+
+    const response = await app.request(`/api/task/${project.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "With attachment",
+        description,
+        priority: "low",
+        status: "to-do",
+        draftAssetIds: [linked.id, unlinked.id],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const task = (await response.json()) as { id: string; description: string };
+    expect(task.description).toBe(description);
+    const claimed = await app.db.findOneByOrFail(AssetEntity, { id: linked.id });
+    expect(claimed).toMatchObject({ taskId: task.id, surface: "description" });
+    expect(linked.url).toBe(`${PUBLIC_OBJECT_BASE}/${claimed.objectKey}`);
+    expect(
+      await app.db.findOneByOrFail(AssetEntity, { id: unlinked.id }),
+    ).toMatchObject({ taskId: null, surface: "draft" });
   });
 
   it("answers 404 for an unknown project", async () => {

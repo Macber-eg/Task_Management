@@ -27,6 +27,10 @@ import { insertRow } from "../support/fixtures/insert-row";
 import { seedCountedTask } from "../support/fixtures/task-c-seed-task";
 import { readErrorBody } from "../support/read-error-body";
 import { resetTestDatabase } from "../support/reset-test-database";
+import {
+  PUBLIC_OBJECT_BASE,
+  stubStorageEnv,
+} from "../support/fixtures/storage-env";
 import { createTestApp, type TestApp } from "../support/test-app";
 
 const DUPLICATED_OBJECT_KEY =
@@ -36,6 +40,9 @@ const DUPLICATED_OBJECT_KEY =
 // `deleteS3Object`.
 const storage = {
   copyTaskAssetObject: vi.fn<TaskAssetStorage["copyTaskAssetObject"]>(),
+  publicObjectUrl: vi.fn<TaskAssetStorage["publicObjectUrl"]>(
+    (objectKey) => `${PUBLIC_OBJECT_BASE}/${objectKey}`,
+  ),
   deleteObject: vi.fn<TaskAssetStorage["deleteObject"]>(),
   deleteOrphanedAssets: vi.fn<TaskAssetStorage["deleteOrphanedAssets"]>(),
 } satisfies TaskAssetStorage;
@@ -71,6 +78,8 @@ function tasksOf(projectId?: string) {
 describe("API integration: task duplication", () => {
   beforeEach(async () => {
     await resetTestDatabase(app.dataSource);
+    vi.unstubAllEnvs();
+    stubStorageEnv();
     publish.mockReset().mockResolvedValue(undefined);
     storage.copyTaskAssetObject
       .mockReset()
@@ -383,6 +392,7 @@ describe("API integration: task duplication", () => {
       sourceKey:
         "workspace/ws/project/pj/task/source/descriptions/diagram-1.png",
       destination: {
+        assetId: expect.any(String),
         workspaceId: member.workspace.id,
         projectId: project.id,
         taskId: payload.id,
@@ -395,6 +405,9 @@ describe("API integration: task duplication", () => {
     const [duplicatedAsset] = await app.db.find(AssetEntity, {
       where: { taskId: payload.id },
     });
+    expect(
+      storage.copyTaskAssetObject.mock.calls[0]?.[0].destination.assetId,
+    ).toBe(duplicatedAsset?.id);
     expect(duplicatedAsset).toMatchObject({
       workspaceId: member.workspace.id,
       projectId: project.id,
@@ -415,6 +428,61 @@ describe("API integration: task duplication", () => {
       where: { id: task.id },
     });
     expect(sourceTask?.description).toContain(`/api/asset/${sourceAssetId}`);
+  });
+
+  it("repoints public object URLs at the copied objects", async () => {
+    const member = await createWorkspaceMember(app.db);
+    const { project, columns } = await createProjectFixture(app.db, {
+      workspaceId: member.workspace.id,
+    });
+    const sourceAssetId = "asset2sourcekey000000002";
+    const sourceKey = `workspace/ws/project/pj/task/source/descriptions/diagram-1717171717000-${sourceAssetId}.png`;
+    const sourceUrl = `${PUBLIC_OBJECT_BASE}/${sourceKey}`;
+    const external = "https://cdn.example.com/diagram-1717171717000-other.png";
+    const task = await seedTask({
+      projectId: project.id,
+      columnId: columns.todo.id,
+      overrides: {
+        description: `![Diagram](${sourceUrl})\n<img src="${sourceUrl}">\n![Ext](${external})`,
+      },
+    });
+    await insertRow(app.db, AssetEntity, {
+      id: sourceAssetId,
+      workspaceId: member.workspace.id,
+      projectId: project.id,
+      taskId: task.id,
+      objectKey: sourceKey,
+      filename: "diagram.png",
+      mimeType: "image/png",
+      size: 2048,
+      kind: "image",
+      surface: "description",
+      createdBy: member.user.id,
+    });
+    storage.copyTaskAssetObject.mockImplementation(
+      async ({ destination }) =>
+        `workspace/ws/project/pj/task/${destination.taskId}/descriptions/diagram-1717171717001-${destination.assetId}.png`,
+    );
+
+    app.auth.signIn(member.user);
+    const response = await requestDuplicate(task.id);
+
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      id: string;
+      description: string;
+    };
+    const [copy] = await app.db.find(AssetEntity, {
+      where: { taskId: payload.id },
+    });
+    expect(copy?.objectKey).toMatch(new RegExp(`-${copy?.id}\\.png$`));
+    const copyUrl = `${PUBLIC_OBJECT_BASE}/${copy?.objectKey}`;
+    expect(payload.description).toBe(
+      `![Diagram](${copyUrl})\n<img src="${copyUrl}">\n![Ext](${external})`,
+    );
+    expect(
+      (await app.db.findOneByOrFail(TaskEntity, { id: task.id })).description,
+    ).toContain(sourceUrl);
   });
 
   it("keeps the source title when no title override is provided", async () => {

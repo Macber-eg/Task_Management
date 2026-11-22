@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyKeyPrefix,
+  assetIdOfObjectPath,
   buildObjectKey,
   buildObjectKeyPrefix,
   buildProjectBackgroundObjectKey,
@@ -39,13 +40,22 @@ describe("object keys", () => {
       "workspace/workspace-1/project/project-2/task/task-3/comments",
     );
     expect(
-      buildObjectKey({ ...scope, filename: "Sprint Plan Final!!.PNG" }),
-    ).toMatch(
-      /^workspace\/workspace-1\/project\/project-2\/task\/task-3\/comments\/sprint-plan-final-1717171717000-[a-z0-9]+\.png$/,
+      buildObjectKey({
+        ...scope,
+        filename: "Sprint Plan Final!!.PNG",
+        assetId: "asset1",
+      }),
+    ).toBe(
+      "workspace/workspace-1/project/project-2/task/task-3/comments/sprint-plan-final-1717171717000-asset1.png",
     );
     expect(
-      buildObjectKey({ ...scope, surface: "description", filename: "noext" }),
-    ).toMatch(/\/descriptions\/noext-1717171717000-[a-z0-9]+\.file$/);
+      buildObjectKey({
+        ...scope,
+        surface: "description",
+        filename: "noext",
+        assetId: "asset2",
+      }),
+    ).toMatch(/\/descriptions\/noext-1717171717000-asset2\.file$/);
   });
 
   it("applyKeyPrefix prepends prefix and trims trailing slashes", () => {
@@ -70,9 +80,10 @@ describe("object keys", () => {
         taskId: "t1",
         surface: "description",
         filename: "report.png",
+        assetId: "a1",
       }),
     ).toMatch(
-      /^kaneo-assets\/workspace\/w1\/project\/p1\/task\/t1\/descriptions\/report-\d+-[a-z0-9]+\.png$/,
+      /^kaneo-assets\/workspace\/w1\/project\/p1\/task\/t1\/descriptions\/report-\d+-a1\.png$/,
     );
   });
 
@@ -87,5 +98,23 @@ describe("object keys", () => {
       `workspace/workspace-1/project/project-2/backgrounds/background-${version}`,
     );
     expect(version).toMatch(/^[a-z0-9]+$/);
+  });
+});
+
+describe("assetIdOfObjectPath", () => {
+  it("reads the id a task object key ends with", () => {
+    expect(
+      assetIdOfObjectPath(
+        "p/workspace/w/project/p/task/t/descriptions/release-2024-final-1717171717000-abc123.png",
+      ),
+    ).toBe("abc123");
+    expect(assetIdOfObjectPath("a/b.c-1717171717000-abc123.tar-gz")).toBe(
+      "abc123",
+    );
+  });
+
+  it("is null for other names", () => {
+    expect(assetIdOfObjectPath("backgrounds/background-abc123")).toBeNull();
+    expect(assetIdOfObjectPath("dropped")).toBeNull();
   });
 });

@@ -84,25 +84,25 @@ export class OrphanedAssetCleanup {
     assetId: string,
     taskId: string,
   ): Promise<boolean> {
-    const pattern = `%/api/asset/${assetId}%`;
+    // Both link forms contain the id; `contentReferencesAsset` decides.
     const manager = this.dataSource.manager;
 
     const tasks = (await manager.query(
-      "SELECT description FROM task WHERE id = $1 AND description LIKE $2 LIMIT 1",
-      [taskId, pattern],
+      "SELECT description FROM task WHERE id = $1 AND strpos(description, $2) > 0 LIMIT 1",
+      [taskId, assetId],
     )) as { description: string | null }[];
     if (contentReferencesAsset(tasks[0]?.description, assetId)) return true;
 
     const comments = (await manager.query(
-      "SELECT content FROM comment WHERE task_id = $1 AND content LIKE $2",
-      [taskId, pattern],
+      "SELECT content FROM comment WHERE task_id = $1 AND strpos(content, $2) > 0",
+      [taskId, assetId],
     )) as { content: string | null }[];
     if (comments.some((row) => contentReferencesAsset(row.content, assetId)))
       return true;
 
     const activities = (await manager.query(
-      "SELECT content FROM activity WHERE task_id = $1 AND content LIKE $2",
-      [taskId, pattern],
+      "SELECT content FROM activity WHERE task_id = $1 AND strpos(content, $2) > 0",
+      [taskId, assetId],
     )) as { content: string | null }[];
     return activities.some((row) =>
       contentReferencesAsset(row.content, assetId),

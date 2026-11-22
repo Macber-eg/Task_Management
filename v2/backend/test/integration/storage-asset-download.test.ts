@@ -50,7 +50,7 @@ describe("API integration: asset downloads", () => {
     body: Buffer = PNG_BYTES,
   ) {
     const objectKey = values.objectKey ?? `synthetic/${randomUUID()}`;
-    await store.put(objectKey, body, values.mimeType ?? "image/png");
+    await store.put(objectKey, body, { contentType: values.mimeType ?? "image/png" });
     return insertRow(app.db, AssetEntity, {
       objectKey,
       filename: "image.png",
@@ -269,7 +269,7 @@ describe("API integration: asset downloads with real credentials", () => {
       workspaceId: workspace.id,
     });
     const objectKey = randomUUID();
-    await store.put(objectKey, PNG_BYTES, "image/png");
+    await store.put(objectKey, PNG_BYTES, { contentType: "image/png" });
     const asset = await insertRow(app.db, AssetEntity, {
       workspaceId: workspace.id,
       projectId: project.id,

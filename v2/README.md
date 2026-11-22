@@ -198,6 +198,10 @@ These are deliberate; other routes keep their previous shape.
   `POST /api/project/{id}/background-upload`. The browser no longer talks to
   S3, so the bucket needs no CORS rule; the size cap is
   `S3_MAX_IMAGE_UPLOAD_BYTES`.
+- **Task files are linked by their public S3 URL.** The task upload routes
+  return the object's own URL instead of `<API>/api/asset/<id>`, and the
+  backend no longer streams new files; see [Public task files](#public-task-files).
+  `GET /api/asset/{id}` stays for links saved before this change.
 - **Short-lived access tokens with refresh.** Sign-in sets an httpOnly
   `kaneo.access_token` (path `/api`, `AUTH_ACCESS_TTL_SECONDS`, default 300)
   and a rotating `kaneo.refresh_token` (path `/api/auth`).
@@ -213,6 +217,50 @@ These are deliberate; other routes keep their previous shape.
   reverse proxy must forward `/.well-known/` to the backend, as the frontend
   nginx does.
 
+## Public task files
+
+Images and attachments in task descriptions and comments are still uploaded
+through the backend, but they are linked, and read by browsers, at the
+object's public URL:
+
+- `S3_PUBLIC_BASE_URL` when set (for example a CDN in front of the bucket):
+  `<S3_PUBLIC_BASE_URL>/<key>`;
+- otherwise the bucket's own address, as the S3 client reaches it: with
+  `S3_FORCE_PATH_STYLE=false` on AWS,
+  `https://<bucket>.s3.<region>.amazonaws.com/<key>`; with path style,
+  `<S3_ENDPOINT>/<bucket>/<key>`.
+
+Keys look like
+`<S3_KEY_PREFIX>/workspace/<w>/project/<p>/task/<t>/descriptions/<name>-<time>-<assetId>.<ext>`.
+Each object is stored with its `Content-Type`, a `Content-Disposition`
+(supported images inline, everything else as a download) and
+`Cache-Control: public, max-age=31536000, immutable`.
+
+The bucket must let anyone read those keys, and nothing else. On AWS, turn
+off the two *public bucket policy* settings of S3 Block Public Access for
+the bucket (the ACL settings can stay on: ACLs are not used) and add a policy
+such as the following, with your bucket and `S3_KEY_PREFIX` (drop
+`kaneo-files/` below when there is no prefix):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PublicReadTaskFiles",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::my-kaneo-bucket/kaneo-files/workspace/*/task/*"
+    }
+  ]
+}
+```
+
+Listing stays private, and project backgrounds and avatars are still served
+by the backend. Anyone with a file's link can open it, and removing a user
+from a workspace does not revoke links they have already seen.
+
 ## Environment reference
 
 `v2/.env.example` lists every backend variable, grouped and commented; the
@@ -223,13 +271,13 @@ same variables apply outside Docker. The essentials:
 | `AUTH_SECRET` (or `AUTH_SECRET_FILE`) | Required, 32+ characters. Keep the old value when migrating. |
 | `DATABASE_URL` | Or `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (or `POSTGRES_PASSWORD_FILE`). Without either, `postgresql://localhost:5432/kaneo`. |
 | `KANEO_CLIENT_URL` | Public app URL: CORS, WebSocket origin, email links, OAuth return. |
-| `KANEO_API_URL` | Public API URL (with or without `/api`): cookie flags, OAuth callbacks (`<origin>/api/auth/callback/<provider>`), MCP discovery, asset URLs. |
+| `KANEO_API_URL` | Public API URL (with or without `/api`): cookie flags, OAuth callbacks (`<origin>/api/auth/callback/<provider>`), MCP discovery, project background URLs. |
 | `CORS_ORIGINS` | Comma-separated; defaults to `KANEO_CLIENT_URL`. |
 | `COOKIE_DOMAIN` | Optional `Domain` for the session cookies. |
 | `PORT` | Backend listen port, default 1337. |
 | `REDIS_URL` / `REDIS_SENTINELS` / `REDIS_CLUSTER_NODES` | Optional realtime fan-out across instances. |
 | `SMTP_*` | Email; on when `SMTP_HOST` and `SMTP_FROM` are set. |
-| `S3_*` | File storage; on when `S3_ENDPOINT` and `S3_BUCKET` are set. |
+| `S3_*` | File storage; on when `S3_ENDPOINT` and `S3_BUCKET` are set. Task files are read from the bucket directly (`S3_PUBLIC_BASE_URL` overrides their URL); see [Public task files](#public-task-files). |
 | `DISABLE_*`, `DEMO_MODE`, `TURNSTILE_*` | Registration and sign-in policy. |
 | `GITHUB_OAUTH_*`, `GOOGLE_*`, `DISCORD_*`, `CUSTOM_OAUTH_*` | Social and OIDC sign-in. |
 | `SENTRY_WEB_DSN`, `SENTRY_ENVIRONMENT`, `PLAUSIBLE_*` | Passed to the app via `/api/config`. |

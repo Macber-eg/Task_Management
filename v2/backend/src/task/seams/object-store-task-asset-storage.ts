@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { OrphanedAssetCleanup } from "../../storage/cleanup/orphaned-asset-cleanup.service";
 import { buildStorageObjectKey } from "../../storage/object-store/object-keys";
 import { ObjectStore } from "../../storage/object-store/object-store";
+import { publicObjectUrl } from "../../storage/object-store/public-object-url";
+import { taskObjectHeaders } from "../../storage/object-store/task-object-headers";
 import { type TaskAssetCopy, TaskAssetStorage } from "./task-asset-storage";
 
 /** Task asset storage backed by the storage module's bucket. */
@@ -19,8 +21,17 @@ export class ObjectStoreTaskAssetStorage extends TaskAssetStorage {
     destination,
   }: TaskAssetCopy): Promise<string> {
     const key = buildStorageObjectKey(destination);
-    await this.store.copy(sourceKey, key);
+    // Objects stored before uploads were public carry no headers to keep.
+    await this.store.copy(
+      sourceKey,
+      key,
+      taskObjectHeaders(destination.filename, destination.contentType),
+    );
     return key;
+  }
+
+  publicObjectUrl(objectKey: string): string {
+    return publicObjectUrl(objectKey);
   }
 
   deleteObject(objectKey: string): Promise<void> {

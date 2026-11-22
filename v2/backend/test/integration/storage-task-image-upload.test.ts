@@ -22,6 +22,10 @@ import {
   postForm,
   uploadForm,
 } from "../support/fixtures/storage-files";
+import {
+  PUBLIC_OBJECT_BASE,
+  stubStorageEnv,
+} from "../support/fixtures/storage-env";
 import { InMemoryObjectStore } from "../support/in-memory-object-store";
 import { readErrorBody } from "../support/read-error-body";
 import { resetTestDatabase } from "../support/reset-test-database";
@@ -46,7 +50,7 @@ describe("API integration: task image upload", () => {
   beforeEach(async () => {
     await resetTestDatabase(app.dataSource);
     store.reset();
-    vi.stubEnv("S3_KEY_PREFIX", "");
+    stubStorageEnv();
     vi.stubEnv("KANEO_API_URL", "http://kaneo.test:1337");
   });
 
@@ -87,39 +91,45 @@ describe("API integration: task image upload", () => {
     );
   }
 
-  it("returns a URL using KANEO_API_URL", async () => {
-    const { task } = await seedTask();
-
-    const response = await upload(task.id);
-
+  async function uploadedUrl(taskId: string) {
+    const response = await upload(taskId);
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { id: string; url: string };
-    expect(payload.url).toBe(`http://kaneo.test:1337/api/asset/${payload.id}`);
+    const asset = await app.db.findOneByOrFail(AssetEntity, { id: payload.id });
+    return { ...payload, objectKey: asset.objectKey };
+  }
+
+  it("returns the object's virtual-hosted S3 URL, not the API's", async () => {
+    const { task } = await seedTask();
+
+    const { id, url, objectKey } = await uploadedUrl(task.id);
+
+    expect(objectKey).toMatch(new RegExp(`-\\d+-${id}\\.png$`));
+    expect(url).toBe(`${PUBLIC_OBJECT_BASE}/${objectKey}`);
   });
 
-  it("updates the URL when KANEO_API_URL changes", async () => {
-    vi.stubEnv("KANEO_API_URL", "https://proxy.kaneo.internal");
+  it("uses S3_PUBLIC_BASE_URL when set", async () => {
+    stubStorageEnv({ S3_PUBLIC_BASE_URL: "https://cdn.kaneo.test/files/" });
     const { task } = await seedTask();
 
-    const response = await upload(task.id);
+    const { url, objectKey } = await uploadedUrl(task.id);
 
-    expect(response.status).toBe(200);
-    const payload = (await response.json()) as { id: string; url: string };
-    expect(payload.url).toBe(
-      `https://proxy.kaneo.internal/api/asset/${payload.id}`,
-    );
+    expect(url).toBe(`https://cdn.kaneo.test/files/${objectKey}`);
   });
 
-  it("falls back to deriving URL from the request when KANEO_API_URL is not set", async () => {
-    vi.stubEnv("KANEO_API_URL", "");
+  it("puts the bucket in the path with S3_FORCE_PATH_STYLE and encodes the key prefix", async () => {
+    stubStorageEnv({
+      S3_ENDPOINT: "http://minio.local:9000",
+      S3_FORCE_PATH_STYLE: "true",
+      S3_KEY_PREFIX: "staging files",
+    });
     const { task } = await seedTask();
 
-    const response = await upload(task.id);
+    const { url, objectKey } = await uploadedUrl(task.id);
 
-    expect(response.status).toBe(200);
-    const payload = (await response.json()) as { id: string; url: string };
-    expect(payload.url).toMatch(
-      new RegExp(`^http://127\\.0\\.0\\.1:\\d+/api/asset/${payload.id}$`),
+    expect(objectKey).toMatch(/^staging files\/workspace\//);
+    expect(url).toBe(
+      `http://minio.local:9000/kaneo-files/staging%20files/${objectKey.slice("staging files/".length)}`,
     );
   });
 
@@ -144,12 +154,14 @@ describe("API integration: task image upload", () => {
     });
     expect(asset.objectKey).toMatch(
       new RegExp(
-        `^workspace/${workspace.id}/project/${project.id}/task/${task.id}/descriptions/test-image-\\d+-[a-z0-9]+\\.png$`,
+        `^workspace/${workspace.id}/project/${project.id}/task/${task.id}/descriptions/test-image-\\d+-${asset.id}\\.png$`,
       ),
     );
     expect(store.objects.get(asset.objectKey)).toMatchObject({
       body: PNG_BYTES,
       contentType: "image/png",
+      contentDisposition: `inline; filename="test-image.png"; filename*=UTF-8''test-image.png`,
+      cacheControl: "public, max-age=31536000, immutable",
     });
     expect(await app.db.find(StorageCleanupEntity)).toEqual([]);
     expect(await app.db.find(JobLeaseEntity)).toEqual([]);
@@ -180,9 +192,15 @@ describe("API integration: task image upload", () => {
 
     expect(response.status).toBe(200);
     const { id } = (await response.json()) as { id: string };
-    expect(await app.db.findOneByOrFail(AssetEntity, { id })).toMatchObject({
+    const asset = await app.db.findOneByOrFail(AssetEntity, { id });
+    expect(asset).toMatchObject({
       kind: "attachment",
       mimeType: "application/pdf",
+    });
+    expect(store.objects.get(asset.objectKey)).toMatchObject({
+      contentType: "application/pdf",
+      contentDisposition: `attachment; filename="report.pdf"; filename*=UTF-8''report.pdf`,
+      cacheControl: "public, max-age=31536000, immutable",
     });
   });
 

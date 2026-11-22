@@ -1,8 +1,14 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AssetEntity } from "../../src/database/entities/asset.entity";
 import { ProjectRecentAccessEntity } from "../../src/database/entities/project-recent-access.entity";
 import { createProjectFixture } from "../support/fixtures/create-project-fixture";
 import { createUser } from "../support/fixtures/create-user";
 import { createWorkspaceMember } from "../support/fixtures/create-workspace-member";
+import { insertRow } from "../support/fixtures/insert-row";
+import {
+  PUBLIC_OBJECT_BASE,
+  stubStorageEnv,
+} from "../support/fixtures/storage-env";
 import { readErrorBody } from "../support/read-error-body";
 import { resetTestDatabase } from "../support/reset-test-database";
 import { createTestApp, type TestApp } from "../support/test-app";
@@ -22,6 +28,7 @@ describe("API integration: project home", () => {
 
   beforeEach(async () => {
     await resetTestDatabase(app.dataSource);
+    vi.unstubAllEnvs();
   });
 
   function send(path: string, method: string, body?: unknown) {
@@ -139,5 +146,43 @@ describe("API integration: project home", () => {
     expect(await readErrorBody(response)).toMatchObject({
       message: "Project not found",
     });
+  });
+
+  it("links new uploads by their public URL and older ones not at all", async () => {
+    stubStorageEnv();
+    const member = await createWorkspaceMember(app.db);
+    const { project } = await createProjectFixture(app.db, {
+      workspaceId: member.workspace.id,
+    });
+    const asset = (id: string, objectKey: string, createdAt: Date) =>
+      insertRow(app.db, AssetEntity, {
+        id,
+        workspaceId: member.workspace.id,
+        projectId: project.id,
+        objectKey,
+        filename: `${id}.png`,
+        mimeType: "image/png",
+        size: 1,
+        createdAt,
+      });
+    const newKey =
+      "workspace/w/project/p/task/t/descriptions/a-1717171717000-newasset.png";
+    await asset("newasset", newKey, new Date("2026-02-01T00:00:00Z"));
+    await asset(
+      "oldasset",
+      "workspace/w/project/p/task/t/descriptions/a-1717171717000-randomid.png",
+      new Date("2026-01-01T00:00:00Z"),
+    );
+
+    app.auth.signIn(member.user);
+    const response = await send(`/assets/${project.id}`, "GET");
+
+    expect(response.status).toBe(200);
+    const rows = (await response.json()) as Row[];
+    expect(rows.map((row) => [row.id, row.url])).toEqual([
+      ["newasset", `${PUBLIC_OBJECT_BASE}/${newKey}`],
+      ["oldasset", null],
+    ]);
+    expect(rows[0]).not.toHaveProperty("objectKey");
   });
 });

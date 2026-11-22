@@ -22,6 +22,10 @@ import { createProjectFixture } from "../support/fixtures/create-project-fixture
 import { createTask } from "../support/fixtures/create-task";
 import { createWorkspaceMember } from "../support/fixtures/create-workspace-member";
 import { insertRow } from "../support/fixtures/insert-row";
+import {
+  PUBLIC_OBJECT_BASE,
+  stubStorageEnv,
+} from "../support/fixtures/storage-env";
 import { InMemoryObjectStore } from "../support/in-memory-object-store";
 import { resetTestDatabase } from "../support/reset-test-database";
 import { createTestApp, type TestApp } from "../support/test-app";
@@ -50,6 +54,7 @@ describe("storage cleanup", () => {
     await resetTestDatabase(app.dataSource);
     store.reset();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   async function queuedKeys() {
@@ -303,7 +308,7 @@ describe("storage cleanup", () => {
       lock.withUploadedObject(
         "crashed-upload",
         async () => {
-          await store.put("crashed-upload", Buffer.from("x"), "text/plain");
+          await store.put("crashed-upload", Buffer.from("x"), { contentType: "text/plain" });
         },
         async () => {
           throw new Error("crash before the reference was stored");
@@ -330,7 +335,7 @@ describe("storage cleanup", () => {
     const upload = lock.withUploadedObject(
       "in-flight",
       async () => {
-        await store.put("in-flight", Buffer.from("x"), "text/plain");
+        await store.put("in-flight", Buffer.from("x"), { contentType: "text/plain" });
         written();
         await writing;
       },
@@ -413,8 +418,8 @@ describe("storage cleanup", () => {
       size: 1,
       createdBy: user.id,
     });
-    await store.put("dropped", Buffer.from("a"), "image/png");
-    await store.put("quoted", Buffer.from("b"), "image/png");
+    await store.put("dropped", Buffer.from("a"), { contentType: "image/png" });
+    await store.put("quoted", Buffer.from("b"), { contentType: "image/png" });
     await insertRow(app.db, CommentEntity, {
       taskId: task.id,
       userId: user.id,
@@ -433,5 +438,53 @@ describe("storage cleanup", () => {
       quoted.id,
     ]);
     expect([...store.objects.keys()]).toEqual(["quoted"]);
+  });
+
+  it("follows public object URLs as references", async () => {
+    stubStorageEnv();
+    const { workspace, user } = await createWorkspaceMember(app.db);
+    const { project } = await createProjectFixture(app.db, {
+      workspaceId: workspace.id,
+    });
+    const task = await createTask(app.db, { projectId: project.id });
+    const seed = async (id: string) => {
+      const objectKey = `workspace/${workspace.id}/project/${project.id}/task/${task.id}/descriptions/${id}-1717171717000-${id}.png`;
+      await insertRow(app.db, AssetEntity, {
+        id,
+        workspaceId: workspace.id,
+        projectId: project.id,
+        taskId: task.id,
+        objectKey,
+        filename: `${id}.png`,
+        mimeType: "image/png",
+        size: 1,
+        createdBy: user.id,
+      });
+      await store.put(objectKey, Buffer.from(id), { contentType: "image/png" });
+      return { objectKey, url: `${PUBLIC_OBJECT_BASE}/${objectKey}` };
+    };
+    const dropped = await seed("droppedasset");
+    const quoted = await seed("quotedasset");
+    const kept = await seed("keptasset");
+    await insertRow(app.db, CommentEntity, {
+      taskId: task.id,
+      userId: user.id,
+      content: `![quoted](${quoted.url})`,
+    });
+
+    await app
+      .get(OrphanedAssetCleanup)
+      .deleteOrphanedAssets(
+        `<img src="${dropped.url}"><img src="${quoted.url}"><img src="${kept.url}">`,
+        `<p>Still here: <img src="${kept.url}"> and https://cdn.example.com/x-1-droppedasset.png</p>`,
+        { taskId: task.id },
+      );
+
+    expect(
+      (await app.db.find(AssetEntity)).map((asset) => asset.id).sort(),
+    ).toEqual(["keptasset", "quotedasset"]);
+    expect([...store.objects.keys()].sort()).toEqual(
+      [kept.objectKey, quoted.objectKey].sort(),
+    );
   });
 });

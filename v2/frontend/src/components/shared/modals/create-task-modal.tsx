@@ -103,6 +103,10 @@ import { minutesFromHoursAndMinutes } from "@/lib/time-metrics";
 import useProjectStore from "@/store/project";
 import type Task from "@/types/task";
 import { getInitialTaskColumn } from "./initial-task-column";
+import {
+  referencedDraftAssetIds,
+  type StagedDraftAsset,
+} from "./referenced-draft-asset-ids";
 
 type CreateTaskModalProps = {
   open: boolean;
@@ -336,7 +340,7 @@ function CreateTaskModalContent({
     (!projectColumns || columnsFetching || columnsError);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const stagedAssetsRef = useRef<string[]>([]);
+  const stagedAssetsRef = useRef<StagedDraftAsset[]>([]);
   const pendingUploadsRef = useRef(0);
   const activeRef = useRef(true);
   const submittingRef = useRef(false);
@@ -520,7 +524,7 @@ function CreateTaskModalContent({
         const asset = await uploadDraftAsset(resolvedProjectId, file);
         if (!activeRef.current)
           throw new Error(t("common:modals.createTask.prepareTaskError"));
-        stagedAssetsRef.current.push(asset.id);
+        stagedAssetsRef.current.push({ id: asset.id, url: asset.url });
         return asset;
       } finally {
         pendingUploadsRef.current -= 1;
@@ -568,8 +572,9 @@ function CreateTaskModalContent({
           startDate: startDate ? startDate.toISOString() : undefined,
           dueDate: dueDate ? dueDate.toISOString() : undefined,
           status: submitStatus,
-          draftAssetIds: stagedAssetsRef.current.filter((id) =>
-            description.includes(`/asset/${id}`),
+          draftAssetIds: referencedDraftAssetIds(
+            description,
+            stagedAssetsRef.current,
           ),
           customFields: Object.entries(customFieldValues)
             .filter(([_, value]) => value.trim() !== "")

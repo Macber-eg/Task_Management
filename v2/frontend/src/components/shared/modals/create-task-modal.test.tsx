@@ -592,7 +592,7 @@ describe("CreateTaskModal context isolation", () => {
   it("stages attachments without creating a task and claims them only on submit", async () => {
     stageUpload.mockResolvedValue({
       id: "staged-1",
-      url: "/asset/staged-1",
+      url: "https://kaneo-files.s3.eu-north-1.amazonaws.com/workspace/w/image-1717171717000-staged-1.png",
       kind: "image",
     });
     render(<CreateTaskModal open onClose={vi.fn()} />, {
@@ -606,7 +606,10 @@ describe("CreateTaskModal context isolation", () => {
     expect(createTask).not.toHaveBeenCalled();
     expect(updateTask).not.toHaveBeenCalled();
     fireEvent.change(screen.getByTestId("description-editor"), {
-      target: { value: "![image](/asset/staged-1)" },
+      target: {
+        value:
+          "![image](https://kaneo-files.s3.eu-north-1.amazonaws.com/workspace/w/image-1717171717000-staged-1.png)",
+      },
     });
     submit();
     await vi.waitFor(() => expect(createTask).toHaveBeenCalledOnce());

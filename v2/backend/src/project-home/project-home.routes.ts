@@ -98,6 +98,9 @@ export const listProjectHomeAssetsRoute = createRoute({
   tags: ["Project Home"],
   request: { params: projectIdParam },
   responses: {
-    200: jsonResponse("Assets", z.array(looseRecord)),
+    200: jsonResponse(
+      "The project's most recent uploads. `url` is a file's public URL, or null for files stored before uploads were public, which are read through /asset/{id}.",
+      z.array(looseRecord),
+    ),
   },
 });

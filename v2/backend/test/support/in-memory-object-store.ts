@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import {
+  type ObjectHeaders,
   type ObjectMetadata,
   ObjectStore,
   type StoredObject,
 } from "../../src/storage/object-store/object-store";
 import { StorageNotConfiguredError } from "../../src/storage/object-store/storage-config";
 
-type Entry = { body: Buffer; contentType: string; lastModified: Date };
+type Entry = ObjectHeaders & { body: Buffer; lastModified: Date };
 
 /**
  * An in-process bucket for integration tests. Use with
@@ -25,10 +26,10 @@ export class InMemoryObjectStore extends ObjectStore {
       );
   }
 
-  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+  async put(key: string, body: Buffer, headers: ObjectHeaders): Promise<void> {
     this.objects.set(key, {
+      ...headers,
       body: Buffer.from(body),
-      contentType,
       lastModified: new Date(),
     });
   }
@@ -59,13 +60,18 @@ export class InMemoryObjectStore extends ObjectStore {
     this.objects.delete(key);
   }
 
-  async copy(sourceKey: string, destinationKey: string): Promise<void> {
+  async copy(
+    sourceKey: string,
+    destinationKey: string,
+    headers?: ObjectHeaders,
+  ): Promise<void> {
     const entry = this.objects.get(sourceKey);
     if (!entry)
       throw Object.assign(new Error("The specified key does not exist."), {
         name: "NoSuchKey",
       });
-    this.objects.set(destinationKey, { ...entry, lastModified: new Date() });
+    const copied = headers ? { body: entry.body, ...headers } : entry;
+    this.objects.set(destinationKey, { ...copied, lastModified: new Date() });
   }
 
   reset(): void {

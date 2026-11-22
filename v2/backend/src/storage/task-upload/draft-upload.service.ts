@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { createId } from "@paralleldrive/cuid2";
 import { DataSource } from "typeorm";
 import { HTTPException } from "../../common/errors/http-exception";
 import { insertReturning } from "../../database/dml";
@@ -8,6 +9,7 @@ import { StorageObjectLock } from "../cleanup/storage-object-lock";
 import { isImageContentType } from "../object-store/image-content-types";
 import { buildStorageObjectKey } from "../object-store/object-keys";
 import { ObjectStore } from "../object-store/object-store";
+import { taskObjectHeaders } from "../object-store/task-object-headers";
 import { putUpload } from "../upload/put-upload";
 import type { ValidatedUpload } from "../upload/validate-upload";
 
@@ -36,17 +38,26 @@ export class DraftUploadService {
     });
     if (!project) throw new HTTPException(404, { message: "Project not found" });
 
+    const assetId = createId();
     const key = buildStorageObjectKey({
       workspaceId: project.workspaceId,
       projectId,
       taskId: `draft-${userId}`,
       surface: "description",
       filename: upload.filename,
+      assetId,
     });
 
     return this.lock.withUploadedObject(
       key,
-      () => putUpload(this.store, this.logger, key, upload),
+      () =>
+        putUpload(
+          this.store,
+          this.logger,
+          key,
+          upload,
+          taskObjectHeaders(upload.filename, upload.contentType),
+        ),
       async (manager) => {
         // Recorded in the project's current workspace, should it have moved.
         const [current] = (await manager.query(
@@ -56,6 +67,7 @@ export class DraftUploadService {
         if (!current)
           throw new HTTPException(404, { message: "Project not found" });
         const asset = await insertReturning(manager, AssetEntity, {
+          id: assetId,
           workspaceId: current.workspaceId,
           projectId,
           taskId: null,

@@ -8,6 +8,13 @@ export type StoredObject = {
   lastModified: Date | undefined;
 };
 
+/** Response headers stored with an object and sent with every read of it. */
+export type ObjectHeaders = {
+  contentType: string;
+  contentDisposition?: string;
+  cacheControl?: string;
+};
+
 export type ObjectMetadata = {
   contentType: string | undefined;
   contentLength: number | undefined;
@@ -23,7 +30,11 @@ export abstract class ObjectStore {
   /** Throws `StorageNotConfiguredError` when the instance has no storage. */
   abstract assertConfigured(): void;
 
-  abstract put(key: string, body: Buffer, contentType: string): Promise<void>;
+  abstract put(
+    key: string,
+    body: Buffer,
+    headers: ObjectHeaders,
+  ): Promise<void>;
 
   /** Streams an object; rejects when it does not exist. */
   abstract get(key: string): Promise<StoredObject>;
@@ -34,5 +45,10 @@ export abstract class ObjectStore {
   /** Succeeds for a missing object too, as S3 does. */
   abstract delete(key: string): Promise<void>;
 
-  abstract copy(sourceKey: string, destinationKey: string): Promise<void>;
+  /** With `headers` the copy gets them; without, it keeps the source's. */
+  abstract copy(
+    sourceKey: string,
+    destinationKey: string,
+    headers?: ObjectHeaders,
+  ): Promise<void>;
 }

@@ -1187,7 +1187,7 @@ export interface paths {
         put?: never;
         /**
          * Upload task image
-         * @description Upload an image or attachment used in a task description or comment, as multipart/form-data. Stores it as a private asset and returns the URL to reference it by.
+         * @description Upload an image or attachment used in a task description or comment, as multipart/form-data. Returns the stored object's public URL to reference it by; anyone with that URL can open the file.
          */
         post: operations["createTaskImageUpload"];
         delete?: never;
@@ -1207,7 +1207,7 @@ export interface paths {
         put?: never;
         /**
          * Stage a task attachment
-         * @description Upload an attachment before submitting a task, as multipart/form-data. Staged assets are private to the uploader and expire after 24 hours.
+         * @description Upload an attachment before submitting a task, as multipart/form-data. Returns the stored object's public URL; anyone with that URL can open the file. Only the uploader can attach a staged asset to a task, and unclaimed ones expire after 24 hours.
          */
         post: operations["stageTaskAssetUpload"];
         delete?: never;
@@ -4133,7 +4133,7 @@ export interface components {
         };
         TaskImageAsset: {
             id: string;
-            /** @description Where the stored image can be read back from. */
+            /** @description The object's public URL in the bucket, under S3_PUBLIC_BASE_URL when set. Anyone with it can read the file. */
             url: string;
         };
         ProjectBackgroundFinalize: {
@@ -9001,7 +9001,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The stored asset */
+            /** @description The stored asset and its public URL */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9097,7 +9097,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Staged attachment */
+            /** @description The staged attachment and its public URL */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11146,7 +11146,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Assets */
+            /** @description The project's most recent uploads. `url` is a file's public URL, or null for files stored before uploads were public, which are read through /asset/{id}. */
             200: {
                 headers: {
                     [name: string]: unknown;
