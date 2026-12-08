@@ -93,7 +93,7 @@
 		"react-day-picker": "10.0.2",
 		"react-dom": "^19.3.0",
 		"react-hook-form": "^7.88.0",
-		"react-i18next": "^17.0.15",
+		"react-i18next": "^18.0.3",
 		"react-markdown": "^10.1.0",
 		"react-use-websocket": "^4.11.1",
 		"shiki": "^4.5.0",
