@@ -19,11 +19,11 @@
 		"test:watch": "vp test --config vitest.config.ts"
 	},
 	"dependencies": {
-		"better-auth": "1.6.26"
+		"better-auth": "1.7.32"
 	},
 	"devDependencies": {
 		"@kaneo/typescript-config": "workspace:*",
-		"typescript": "^7.0.2",
+		"typescript": "^7.1.2",
 		"vite": "catalog:",
 		"vite-plus": "catalog:"
 	}

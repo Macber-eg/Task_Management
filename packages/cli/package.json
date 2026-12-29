@@ -43,16 +43,16 @@
 		"typecheck": "vp run check:types"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "4.0.2",
-		"@gabrielbryk/jq-ts": "1.7.0",
+		"@effect/platform-node": "4.2.2",
+		"@gabrielbryk/jq-ts": "1.8.0",
 		"@kaneo/mcp": "workspace:*",
 		"@kaneo/typescript-config": "workspace:*",
-		"@types/node": "^26.6.2",
-		"effect": "4.0.2",
+		"@types/node": "^26.6.12",
+		"effect": "4.2.2",
 		"jpeg-js": "0.4.4",
 		"pngjs": "7.0.0",
-		"tsx": "^4.23.15",
-		"typescript": "^7.0.2",
+		"tsx": "^4.23.16",
+		"typescript": "^7.1.2",
 		"vite-plus": "catalog:"
 	}
 }

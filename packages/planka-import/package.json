@@ -49,10 +49,10 @@
 	"devDependencies": {
 		"@kaneo/importers": "workspace:*",
 		"@kaneo/typescript-config": "workspace:*",
-		"@types/node": "^26.6.2",
+		"@types/node": "^26.6.12",
 		"@types/prompts": "^2.4.9",
-		"tsx": "^4.23.15",
-		"typescript": "^7.0.2",
+		"tsx": "^4.23.16",
+		"typescript": "^7.1.2",
 		"vite-plus": "catalog:"
 	}
 }
